@@ -1,4 +1,3 @@
-<h1>System Design Capstone Engineering Journal</h1>
 <p>This journal details the decisions I made, the tests I conducted, the observations recorded, and the directions I took while building out an API for Project Greenfield.</p>
 <h1>Objectives</h1>
 <ul>
