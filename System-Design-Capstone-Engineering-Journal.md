@@ -18,7 +18,7 @@ This journal details the decisions I made, the tests I conducted, the observatio
 
 # 4/24 Day 1 **Overview**
 
-Today was the first day of the project. I spent the morning reviewing expectations and diving into my work...****
+Today was the first day of the project. I spent the morning reviewing expectations and diving into my work...
 
 ## **Log**
 
@@ -32,31 +32,29 @@ Opening up the CSV files proved to be a challenge in and of itself, given that w
 
 ************************Features CSV: 2,218,658 rows —fastest to open? 20.6sec************************
 
-![Screenshot 2023-04-24 at 12.10.09 PM.png](https://s3-us-west-2.amazonaws.com/secure.notion-static.com/829a8a22-b7d2-41e3-80b0-69abc9fe2da4/Screenshot_2023-04-24_at_12.10.09_PM.png)
+<img width="387" alt="Screenshot 2023-04-24 at 12 10 09 PM" src="https://github.com/cesartheroman/Products-API/assets/60380027/f9d590e1-7392-4811-b6c3-da4d541f1939">
 
 ************Products CSV: 1,000,012 rows************
 
-![Screenshot 2023-04-24 at 11.43.08 AM.png](https://s3-us-west-2.amazonaws.com/secure.notion-static.com/358f91e5-3242-4fa3-b85a-858030122b63/Screenshot_2023-04-24_at_11.43.08_AM.png)
+<img width="2125" alt="Screenshot 2023-04-24 at 11 43 08 AM" src="https://github.com/cesartheroman/Products-API/assets/60380027/93061293-bdc6-4769-88a4-f1f454a53e45">
 
 **************Photos CSV: 13,463,544 rows**************
 
-![Screenshot 2023-04-24 at 12.05.16 PM.png](https://s3-us-west-2.amazonaws.com/secure.notion-static.com/42a761d4-618b-436c-ab5b-8397666fd82e/Screenshot_2023-04-24_at_12.05.16_PM.png)
+<img width="2497" alt="Screenshot 2023-04-24 at 12 05 16 PM" src="https://github.com/cesartheroman/Products-API/assets/60380027/dacad5f1-3e1f-40e1-9238-97dfa17432b9">
 
 **********************Styles CSV: 1,048,577 rows 20.99sec**********************
 
-![Screenshot 2023-04-24 at 12.37.30 PM.png](https://s3-us-west-2.amazonaws.com/secure.notion-static.com/f5dc2af0-675d-4cd5-9a43-a2eb0b0a14c0/Screenshot_2023-04-24_at_12.37.30_PM.png)
+<img width="535" alt="Screenshot 2023-04-24 at 12 37 30 PM" src="https://github.com/cesartheroman/Products-API/assets/60380027/8c91afa6-7dd7-47ce-af78-11e7d646cd02">
 
 ******************Related CSV: 4,510,018 rows******************
 
-![Screenshot 2023-04-24 at 12.38.44 PM.png](https://s3-us-west-2.amazonaws.com/secure.notion-static.com/8425f979-b458-465c-8e54-ead3248eb68c/Screenshot_2023-04-24_at_12.38.44_PM.png)
+<img width="309" alt="Screenshot 2023-04-24 at 12 38 44 PM" src="https://github.com/cesartheroman/Products-API/assets/60380027/844fd7e3-066e-4adc-a77f-e454b09c06b3">
 
 **SKUS CSV: 26,961,740 Rows**
 
-![Screenshot 2023-05-11 at 10.42.53 AM.png](https://s3-us-west-2.amazonaws.com/secure.notion-static.com/f8b0108c-9729-4ae9-8559-af05cf723c8c/Screenshot_2023-05-11_at_10.42.53_AM.png)
+<img width="191" alt="Screenshot 2023-05-11 at 10 42 53 AM" src="https://github.com/cesartheroman/Products-API/assets/60380027/8aff6568-487e-4429-bbfc-288d5d2cc62b">
 
 Once I had been able to check out each CSV and start finding out each’s relation to their other tables I was able to create an initial diagram of my data models. 
-
-[[Atelier Products API](https://www.notion.so/Atelier-Products-API-ac90fdc815614c58bd0ca494b4a921c7)](https://www.notion.so/Atelier-Products-API-ac90fdc815614c58bd0ca494b4a921c7)
 
 ********Initial take aways:********
 
@@ -64,6 +62,7 @@ Once I had been able to check out each CSV and start finding out each’s relati
 - styles had more consistency but productId didn’t follow the text_text pattern the other column headers had
 - Photos had a similar problem with styleId
 - Products was more uniform
+- malformed data that I couldn't even being to identify because of not having the ability to fully open the CSVs
 
 Knowing this, I’m going to have to do a couple of things:
 
@@ -72,9 +71,9 @@ Knowing this, I’m going to have to do a couple of things:
 
 ### Actions Taken
 
-I designed a schema with 5 tables to hold the needed data. The schema I decided on ended up being this:
+I designed a schema with 6 tables to hold the needed data. The schema I decided on ended up being this:
 
-![Screenshot 2023-04-24 at 12.53.49 PM.png](https://s3-us-west-2.amazonaws.com/secure.notion-static.com/80c04d54-7aca-42ce-8bbe-0b1909ac6e39/Screenshot_2023-04-24_at_12.53.49_PM.png)
+<img width="833" alt="Screenshot 2023-05-17 at 4 43 36 PM" src="https://github.com/cesartheroman/Products-API/assets/60380027/d0ee0ff2-49c8-445a-8b4a-14639af5a52b">
 
 After that I ended up deciding to containerize my app using docker compose to spin up my api and my postgres db as well. I ran into some complications similar to those I encountered with setting up postgres with Django, and kept getting errors:
 
@@ -475,7 +474,7 @@ I noticed that I ended up having fewer rows than the original, to be exact: 178 
 
 Lo and behold it was!
 
-![Screenshot 2023-05-04 at 4.50.53 PM.png](https://s3-us-west-2.amazonaws.com/secure.notion-static.com/2ad7effc-587e-496c-ab85-f7f4685fdb8d/Screenshot_2023-05-04_at_4.50.53_PM.png)
+<img width="1149" alt="Screenshot 2023-05-04 at 4 50 53 PM" src="https://github.com/cesartheroman/Products-API/assets/60380027/ff6a1a8d-0fab-4e96-bbb0-a0439f5d6e6c">
 
 In lines 305 and 327, there was a weird break that I couldn’t figure out why. Turns out that the previous values were missing an ending `“`. 
 
@@ -555,7 +554,7 @@ Basically, for my API design, I’m following a Layers architecture in order to 
 
 My app will have 5 different layers, ordered in the following way:
 
-![Screenshot 2023-05-11 at 12.18.39 PM.png](https://s3-us-west-2.amazonaws.com/secure.notion-static.com/7ac4f783-f01e-428f-8d95-b64ebccf828a/Screenshot_2023-05-11_at_12.18.39_PM.png)
+![Screenshot 2023-05-11 at 12 18 39 PM](https://github.com/cesartheroman/Products-API/assets/60380027/a48d1e71-1959-47f9-9ee2-81f0cf09b5b3)
 
 ```tsx
 //server/index.ts
@@ -788,7 +787,7 @@ From there I ran my copying and loading command to Postgres and the whitespace w
 
 Sample return when making a request to the `/products/list` endpoint.
 
-![Screenshot 2023-05-11 at 4.42.04 PM.png](https://s3-us-west-2.amazonaws.com/secure.notion-static.com/5c224ae8-91bf-4400-b6ec-f93987c0c20b/Screenshot_2023-05-11_at_4.42.04_PM.png)
+![Screenshot 2023-05-11 at 4 42 04 PM](https://github.com/cesartheroman/Products-API/assets/60380027/e9fdc7be-0f35-485e-a426-eee72c7f77f7)
 
 As we can see the time it took was 250ms and less when using default params ~100ms, still far from our requirements, but this is a good start. 
 
@@ -999,15 +998,16 @@ However, this ended up returning my three product objects each with it’s own f
 
 WOW! So after changing my code from just connecting using `pool.query()` to instead manually grabbing a client by using `await pool.connect()` and then `pool.query()` follow by releasing the client: `client.release()`my queries have 10x reduced in time as you can see below. The average query time is now 25ms vs 250ms and up before. Really cool!
 
-![Screenshot 2023-05-12 at 9.23.14 AM.png](https://s3-us-west-2.amazonaws.com/secure.notion-static.com/e47e5054-eaea-488b-8c30-c09a81458b38/Screenshot_2023-05-12_at_9.23.14_AM.png)
+![Screenshot 2023-05-12 at 9 23 14 AM](https://github.com/cesartheroman/Products-API/assets/60380027/9f9d37b4-83d7-4fd1-8c6b-2f0379ad5c30)
 
 `products/:product_id` using random client: 145ms
 
-![Screenshot 2023-05-12 at 9.28.43 AM.png](https://s3-us-west-2.amazonaws.com/secure.notion-static.com/57010d3a-fed3-4da0-8b94-49904c22c530/Screenshot_2023-05-12_at_9.28.43_AM.png)
+![Screenshot 2023-05-12 at 9 28 43 AM](https://github.com/cesartheroman/Products-API/assets/60380027/28457aff-86bb-4550-8a58-ec303842b67a)
 
 `products/:product_id` using manual grabbing and releasing of client in pool: 78ms
 
-![Screenshot 2023-05-12 at 9.30.32 AM.png](https://s3-us-west-2.amazonaws.com/secure.notion-static.com/32b14319-dac3-4203-96fd-45c7ad639cd6/Screenshot_2023-05-12_at_9.30.32_AM.png)
+![Screenshot 2023-05-12 at 9 30 32 AM](https://github.com/cesartheroman/Products-API/assets/60380027/3d6d74db-94ba-4af4-9d02-5f67bb4fc664)
+
 
 A little background as to why I made the change from using `pg.Client()` to `pg.Pool()` from the docs: [https://node-postgres.com/apis/pool](https://node-postgres.com/apis/pool)
 
@@ -1038,7 +1038,7 @@ If you forget to release the client then your application will quickly exhaust a
 
 Making a request to `/products/1/styles` takes almost 4MINUTES!
 
-![Screenshot 2023-05-12 at 1.58.17 PM.png](https://s3-us-west-2.amazonaws.com/secure.notion-static.com/63e69300-237f-483e-a37b-9ed1d00302e7/Screenshot_2023-05-12_at_1.58.17_PM.png)
+![Screenshot 2023-05-12 at 1 58 17 PM](https://github.com/cesartheroman/Products-API/assets/60380027/42b4747b-ed46-49de-be0e-d544475585ea)
 
 # 5/16 Day 9 **Overview**
 
@@ -1123,7 +1123,7 @@ Having completed the first couple of queries and refactoring my instantiating of
 
 For the `GET /products/:product_id/related` I got ~90ms for the request
 
-![Screenshot 2023-05-16 at 10.12.31 AM.png](https://s3-us-west-2.amazonaws.com/secure.notion-static.com/ea490bce-474a-4016-bdb8-efe0e7011421/Screenshot_2023-05-16_at_10.12.31_AM.png)
+![Screenshot 2023-05-16 at 10 12 31 AM](https://github.com/cesartheroman/Products-API/assets/60380027/1fe37750-3592-4dbe-afdd-61a0427ac0df)
 
 # 5/17 Day 10 **Overview**
 
@@ -1189,8 +1189,8 @@ Left off on completeing delete function
 
 `POST /products` ~145ms query
 
-![Screenshot 2023-05-17 at 2.46.19 PM.png](https://s3-us-west-2.amazonaws.com/secure.notion-static.com/8a9cbdaf-3ac1-4870-b5c2-10081de51360/Screenshot_2023-05-17_at_2.46.19_PM.png)
+![Screenshot 2023-05-17 at 2 46 19 PM](https://github.com/cesartheroman/Products-API/assets/60380027/1313a909-a1ca-409a-ad1d-e806530d996f)
 
 `DELETE /products/:product_id` ~2.76s
 
-![Screenshot 2023-05-17 at 2.46.38 PM.png](https://s3-us-west-2.amazonaws.com/secure.notion-static.com/24c63304-2086-4de3-9f72-6d2b28a3482c/Screenshot_2023-05-17_at_2.46.38_PM.png)
+![Screenshot 2023-05-17 at 2 46 38 PM](https://github.com/cesartheroman/Products-API/assets/60380027/256b8710-e6e4-483b-9ac7-568fe149f829)
