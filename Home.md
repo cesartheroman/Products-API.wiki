@@ -1,1 +1,1 @@
-Welcome to the Products-API wiki!
+This journal details the decisions I made, the tests I conducted, the observations recorded, and the directions I took while building out an API for Project Greenfield.
