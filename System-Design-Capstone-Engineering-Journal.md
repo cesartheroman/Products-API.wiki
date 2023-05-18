@@ -1183,7 +1183,7 @@ For the `GET /products/:product_id/related` I got ~90ms for the request
 
 ### Actions Taken
 
-Left off on completeing delete function
+Was able to finish my delete function and create. Left is the update function
 
 ### Results Observed
 
