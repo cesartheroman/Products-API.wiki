@@ -1,0 +1,1042 @@
+## **Log**
+
+### 9:30am - Started looking into what I needed in order to run an ETL process to transform and load my CSV files into my containerized Postgres instance.
+
+### Challenge/Motivation
+
+Now that I’ve got my project containerized I need to start looking into how to do my ETL process. A couple of things I’ve heard that will probably aid me are using `Node Streams`, some sort of CSV parser maybe, and utilizing some sort of transforming library or something of the sort. 
+
+I imagine this will all happen concurrently with the data being passed into postgres. So I need to find a way to maybe do a sample CSV first and observe how it goes before I try to do an entire CSV. Or perhaps do one of the smaller ones like related or styles. 
+
+### Actions Taken
+
+First, I installed the package `csv-parser` since that would allow me to read and pipe the csv into JS and ran their little “hello world” type of tutorial function:
+
+```jsx
+import csv from 'csv-parser';
+import fs from 'fs';
+
+const result: string[] = [];
+
+fs.createReadStream('./server/utils/data.csv')
+  .pipe(csv())
+  .on('data', (data) => result.push(data))
+  .on('end', () => console.log(result));
+```
+
+<aside>
+💡 I lost a little time because my `ts-node` command wouldn’t run this file because it said it wasn’t installed. I’m not sure why, because it definitely is, but I ended having to run `npx ts-node`. Apparently it’s because `npx` is a tool that now comes with npm that allows you to run binaries that are local to the project from the command line (or fetched remotely). It seem that running `ts-node` by itself is a global call, and since I don’t have it installed globally (and it looks like I shouldn’t) `npx` is the preferred approach.
+
+</aside>
+
+Second, I need to have an outline of how I’m going to run this ETL process. Here is my rough outline:
+
+- [x]  Successfully read a sample CSV
+- [x]  Successfully transform the sample CSV in any way
+- [ ]  Successfully transform the CSV in a custom way (ie: change the header rows)
+- [ ]  Successfully normalize sample CSV, (ie: there might be null values in the cells of the CSV that shouldn’t be there)
+- [ ]  Successfully import a small test CSV through all previous steps and import them to Postgres
+- [ ]  Successfully import a cleaned version of `features`, the smallest CSV of the actual data, into Postgres
+- [ ]  Import the rest of the CSVs into Postgres
+
+### Results Observed
+
+Was able to complete 2 out of the three to-dos. Will continue tomorrow
+
+[[GitHub - tsconfig/bases: Hosts TSConfigs to extend in a TypeScript app, tuned to a particular runtime environment](https://github.com/tsconfig/bases/)](https://github.com/tsconfig/bases/)
+
+# 4/26 Day 3 **Overview**
+
+## **Log**
+
+### 1pm -Late start to the day, look into how to finish ETL process
+
+### Challenge/Motivation
+
+- [x]  Successfully transform the CSV in a custom way (ie: change the header rows)
+- [ ]  Successfully normalize sample CSV, (ie: there might be null values in the cells of the CSV that shouldn’t be there)
+- [ ]  Successfully import a small test CSV through all previous steps and import them to Postgres
+- [ ]  Successfully import a cleaned version of `features`, the smallest CSV of the actual data, into Postgres
+- [ ]  Import the rest of the CSVs into Postgres
+
+### Actions Taken
+
+Got pretty stuck figuring out how to use different csv parser packages, but in the end I ended up opting for simply using the Transform function within node streams to make my csv transformations.
+
+<aside>
+💡 I ended up not using the built in `Transform` class from within `node:stream` since `csv` had their own implementation of `Transform` within the package that extended the class and gave me more flexibility and ease of use. Additionally, because I used the `csv-parser` package to read and transform my headers from the csv directly on the first `pipe()` call, it converted it to JSON and then which I was able to convert back to JSON strings using the `transform` function in `csv`.
+
+</aside>
+
+### Results Observed
+
+One of the biggest pains in the ass was getting the SQL format correct for creating a new table, I kept including a trailing comma it seems, and postgres was not happy with me because of it. 
+
+# 4/27 Day 4 **Overview**
+
+## **Log**
+
+### 9am- I figured I should first try to copy over the csv files into postgres and see how that goes. From there I could then figure out how to normalize, etc.
+
+### Challenge/Motivation
+
+- [x]  Import csv from local to dockerized postgres instance
+- [x]  Successfully normalize sample CSV, (ie: there might be null values in the cells of the CSV that shouldn’t be there)
+- [x]  Successfully import a small test CSV through all previous steps and import them to Postgres
+- [x]  Successfully import a cleaned version of `features`, the smallest CSV of the actual data, into Postgres
+- [ ]  Import the rest of the CSVs into Postgres
+
+### Actions Taken
+
+Tried to copy over files from local machine to docker in order to have the referencable within my docker container. It took a bit, but finally was able to manage it by using the `docker cp <filename> <containerId>:<name>` but after that I kept getting errors that said:
+
+```jsx
+ERROR:  invalid input syntax for type integer: "2,1,Buttons,Brass"
+CONTEXT:  COPY features, line 1, column id: "2,1,Buttons,Brass"
+```
+
+Because  the line “2,1,Buttons,Brass” was one big string vs individual strings, so I guess the error is correct. Next thing I’ll try is to manually change the csv and try this again.
+
+Welp NEVERMIND ALL I NEEDED TO DO WAS ADD THE DELIMITER!
+
+```jsx
+\copy features FROM 'features.csv' DELIMITER ',';
+
+```
+
+### Results Observed
+
+I realized that the features aren’t what I thought there were. My mental model was that the features had two properties, `Fabric` and `Canvas` but it’s actually `feature` `value` 
+
+FINALLY WAS ABLE TO GET MY FEATURES CSV INTO POSTGRES!!!!!!!!!!!
+
+This is why my CSV Parser looks like:
+
+```jsx
+import fs from 'node:fs';
+import path from 'path';
+
+import { transform } from 'csv';
+import csv from 'csv-parser';
+
+const readStream = fs.createReadStream(
+  path.join(__dirname + '../../../data/features.csv')
+);
+
+const writeStream = fs.createWriteStream(
+  path.join(__dirname + '../../../data/transformedFeatures.csv')
+);
+
+const transformer = transform((data) => {
+  const stringifiedData: string[] = [];
+  const jsonParsedData = [];
+  const result = [];
+
+  stringifiedData.push(JSON.stringify(data));
+
+  for (let row of stringifiedData) {
+    jsonParsedData.push(JSON.parse(row));
+  }
+
+  for (let featureObj of jsonParsedData) {
+    let { id, product_id, feature, value, ...rest } = featureObj;
+    if (value.includes(',')) {
+      value = value.split(',').join('');
+    }
+    result.push(`${id}, ${product_id}, ${feature}, ${value}\n`);
+  }
+
+  return result.join('\n');
+});
+
+readStream
+  .pipe(csv(['id', 'product_id', 'feature', 'value']))
+  .pipe(transformer)
+  .pipe(writeStream);
+```
+
+# 4/28 Day 5 **Overview**
+
+## **Log**
+
+### 9am- I was finally able to clean and upload the features csv into my postgres instance. Now it’s time to get the rest of the CSVs loaded in so that I can finally begin actually building out the API routes + queries.
+
+### Challenge/Motivation
+
+- [ ]  Create cleaner util functions for each CSV:
+    - [x]  `styles`
+    - [x]  `products`
+    - [x]  `related`
+    - [ ]  `photos`
+- [ ]  Import the rest of the CSVs into Postgres
+    - [x]  products
+    - [x]  styles
+    - [x]  related
+    - [ ]  photos
+
+### Actions Taken
+
+So I was able to finish the CSV cleaner for products as well but kept on bumping on to an error:
+
+```jsx
+ERROR:  extra data after last expected column
+```
+
+Even though I knew I had mapped the exact number of header fields with data fields. I spent about 1-2 hours stuck on this problem and it was solved by adding `CSV` to my copy command. WHY? I DON’T KNOW when the previous command worked well for me
+
+```jsx
+\copy products FROM 'products.csv' DELIMITER ',' CSV;
+```
+
+Command to run my CSV cleaner functions:
+
+```jsx
+npx ts-node server/utils/stylesCleaner.ts
+```
+
+[["extra data after last expected column" while trying to import a csv file into postgresql](https://stackoverflow.com/questions/26701735/extra-data-after-last-expected-column-while-trying-to-import-a-csv-file-into-p)](https://stackoverflow.com/questions/26701735/extra-data-after-last-expected-column-while-trying-to-import-a-csv-file-into-p)
+
+### Results Observed
+
+I was able to successfully import my products csv, but I was required to use the TEXT option for the description instead of VARCHAR(255) cause the decription text was too long for varchar. 
+
+**My ETL Process:**
+
+1. Create a `cleaner` function to read, transform, and then write for each CSV. 
+    1. I broke this down into smaller steps:
+        1. Create a `testCSV.csv` with the first 10-30 rows of data from the original CSV.
+        2. Create the table for the CSV entitiy, ie: products, features, etc.
+        3. Run the cleaning function through the `testCSV.csv` and then produce a `clean_CSV.csv`
+        4. Copy the `clean_CSV.csv` over to my docker container so that my PostgreSQL instance can have access to it by running:
+            
+            ```jsx
+            docker cp /path/to/local/clean_csv.csv containerName:csvName.csv
+            ```
+            
+        5. Once the CSV was loaded into the container and accessible by Postgres, I was able to copy over the CSV by running:
+            
+            ```jsx
+            \copy table FROM 'clean_CSV.csv' DELIMITER ',' CSV;
+            //the CSV option seems to depend, but i'll test to see if
+            //i can use it all the time. For features didn't need it.
+            //EDIT: used it with features so lets keep it as standard
+            ```
+            
+        6. From here I would check to see if I got any errors such as `invalid syntax` or `data too long` or `extra data after last expected column`. Then I could go back and try to address this within my cleaning function.
+        7. Once I fixed all errors I was able to read from the original CSV, not using `testCSV` and copy over the entire, now normalized, data set to Postgres.
+2. Copy over `schema.sql` file from local to container:
+    
+    ```jsx
+    docker cp /Users/davidroman/Documents/Coding/Projects/productsAPI/database/schema.sql productsapi-db-1:schema.sql
+    ```
+    
+3. Run schema in Postgres:
+    
+    ```jsx
+    psql -U db_user_name -d db_name -f schema.sql
+    ```
+    
+4. Copy clean CSVs to container:
+    
+    ```jsx
+    //products
+    docker cp /Users/davidroman/Documents/Coding/Projects/productsAPI/data/clean_products.csv productsapi-db-1:products.csv
+    
+    //features
+    docker cp /Users/davidroman/Documents/Coding/Projects/productsAPI/data/clean_features.csv productsapi-db-1:features.csv
+    
+    //photos
+    docker cp /Users/davidroman/Documents/Coding/Projects/productsAPI/data/clean_photos.csv productsapi-db-1:photos.csv
+    
+    //related
+    docker cp /Users/davidroman/Documents/Coding/Projects/productsAPI/data/clean_related.csv productsapi-db-1:related.csv
+    
+    //skus
+    docker cp /Users/davidroman/Documents/Coding/Projects/productsAPI/data/clean_skus.csv productsapi-db-1:skus.csv
+    
+    //styles
+    docker cp /Users/davidroman/Documents/Coding/Projects/productsAPI/data/clean_styles.csv productsapi-db-1:styles.csv
+    ```
+    
+5. Copy CSVs into Postgres:
+    
+    ```json
+    //products
+    \copy products FROM 'products.csv' DELIMITER ',' CSV;
+    
+    //features
+    \copy features FROM 'features.csv' DELIMITER ',' CSV;
+    
+    //related
+    \copy related FROM 'related.csv' DELIMITER ',' CSV;
+    
+    //styles
+    \copy styles FROM 'styles.csv' DELIMITER ',' CSV;
+    
+    //skus
+    \copy skus FROM 'skus.csv' DELIMITER ',' CSV;
+    
+    //photos
+    \copy photos (styles_id,url,thumbnail_url) FROM 'photos.csv' DELIMITER ',' CSV;\dt
+    ```
+    
+
+# 5/10 Day 6 **Overview**
+
+## **Log**
+
+### 2pm- After taking a week off to move into my new apartment, let’s try to finish the rest of the CSV cleaning and building out the stub routes for the API
+
+### Challenge/Motivation
+
+- [x]  Create cleaner util functions for each CSV:
+    - [x]  `photos`
+- [x]  Import the rest of the CSVs into Postgres
+    - [x]  photos
+
+### Actions Taken
+
+When I went to run my cleaning function on the photos, i got the following error:
+
+```jsx
+<--- JS stacktrace ---> FATAL ERROR: Ineffective mark-compacts near heap limit Allocation failed - JavaScript heap out of memory
+```
+
+So I looked around and found this helpful stackoverflow answer:
+
+[[FATAL ERROR: Ineffective mark-compacts near heap limit Allocation failed - JavaScript heap out of memory in Ionic 3](https://stackoverflow.com/questions/53230823/fatal-error-ineffective-mark-compacts-near-heap-limit-allocation-failed-javas)](https://stackoverflow.com/questions/53230823/fatal-error-ineffective-mark-compacts-near-heap-limit-allocation-failed-javas)
+
+Basically I needed to manually allocate more memory for node and ran the command suggested:
+
+```jsx
+export NODE_OPTIONS="--max-old-space-size=8192"
+```
+
+However, when I successfully ran the function, I noticed that I had less rows than the original CSV of 13,463,554. So I thought perhaps I ran out of memory again, but without an error this time. So I decided to allocate more memory and ran:
+
+### Results Observed
+
+I noticed that I ended up having fewer rows than the original, to be exact: 178 rows missing. After digging into it a bit more and getting an error from postgres when I tried to copy in the CSV, it seemed that something must be malformed in my CSV.
+
+Lo and behold it was!
+
+<img width="1149" alt="Screenshot 2023-05-04 at 4 50 53 PM" src="https://github.com/cesartheroman/Products-API/assets/60380027/ff6a1a8d-0fab-4e96-bbb0-a0439f5d6e6c">
+
+In lines 305 and 327, there was a weird break that I couldn’t figure out why. Turns out that the previous values were missing an ending `“`. 
+
+However, I also noticed that the IDs within the CSV were inconsistent (ie not all sequential, jumping up from 5 to 10 or 1 and not all unique). Though there is not real way for me to truly know, I also suspect some duplicates as well. Regardless the way I ended up dealing with this was using the postgres table to auto assign sequential IDs and just import the rest of the columns like so:
+
+```jsx
+\copy photos (style_id,url,thumbnail_url) FROM 'photosTest.csv' DELIMITER ',' CSV;
+```
+
+Turns out that due to missing parentheses, it was corrupting the rest of my csv file at the time of trying to import it to postgres. So after spending 2 more days trying to figure out a way normalize the quotes in the CSV file, I decided to use the `node-csv` package in order to skip error causing lines and process the majority of rows that didn’t cause an error. What basically happened, is that because on line 49, there was a missing closing parenthesis, it chunked the rest of the rows into one data object with the rest of the keys holding the rest of the data. I just wasn’t able to figure out how to successfully parse out the rest of the rows and so I’ll just be skipping them so that it doesn’t corrupt the rest of my data. 
+
+Ultimately I only lost 11 rows of data as I successfully imported 13,463,533 rows out of the original 13,463,544.
+
+# 5/11 Day 7 **Overview**
+
+## **Log**
+
+### 9am- Start planning out what route and CRUD operations I’ll need for the API. However, also realize I need the SKUs CSV. So need to create the cleaner function and import it into Postgres.
+
+### Challenge/Motivation
+
+- [x]  Initialize API server
+- [x]  Create cleaning function for `skus.csv`
+- [x]  Import `skus.csv` to postgres
+- [ ]  Define the routes expected by the API
+    - Reference the [[API Documentation](http://mks.io/greenfield-api)](http://mks.io/greenfield-api)
+    - Think of basic CRUD routes: Create, Read, Update, Delete
+    - [x]  `GET products/list`-- get list of products
+        
+        Parameters
+        
+        | Parameter | Type | Description |
+        | --- | --- | --- |
+        | page | integer | Selects the page of results to return. Default 1. |
+        | count | integer | Specifies how many results per page to return. Default 5. |
+        
+        Response: `Status: 200 OK`
+        
+        ```json
+        [
+          {
+        		"id": 1,
+        		"name": "Camo Onesie",
+        		"slogan": "Blend in to your crowd",
+        		"description": "The So Fatigues will wake you up and fit you in. This high energy camo will have you blending in to even the wildest surroundings.",
+        		"category": "Jackets",
+        		"default_price": "140"
+        	},
+          {
+        		"id": 2,
+        		"name": "Bright Future Sunglasses",
+        		"slogan": "You've got to wear shades",
+        		"description": "Where you're going you might not need roads, but you definitely need some shades. Give those baby blues a rest and let the future shine bright on these timeless lenses.",
+        		"category": "Accessories",
+        		"default_price": "69"
+        	},
+          {
+        		"id": 3,
+        		"name": "Morning Joggers",
+        		"slogan": "Make yourself a morning person",
+        		"description": "Whether you're a morning person or not. Whether you're gym bound or not. Everyone looks good in joggers.",
+        		"category": "Pants",
+        		"default_price": "40"
+        	},
+        	// ...
+        ]
+        ```
+        
+
+### Actions Taken
+
+After I finally finished implementing my `skusCleaner` function and importing the clean data into Posgres, I was finally able to start stubbing out the API routes.
+
+Basically, for my API design, I’m following a Layers architecture in order to divide concerns and responsibilities into different folders and files; allowing communication only between certain folders and files. I took inspiration from the following freeCodeCamp article:
+
+[[The REST API Handbook – How to Build, Test, Consume, and Document REST APIs](https://www.freecodecamp.org/news/build-consume-and-document-a-rest-api)](https://www.freecodecamp.org/news/build-consume-and-document-a-rest-api)
+
+My app will have 5 different layers, ordered in the following way:
+
+![Screenshot 2023-05-11 at 12 18 39 PM](https://github.com/cesartheroman/Products-API/assets/60380027/a48d1e71-1959-47f9-9ee2-81f0cf09b5b3)
+
+```tsx
+//server/index.ts
+import * as dotenv from 'dotenv';
+dotenv.config();
+
+import app from './server';
+
+const PORT = process.env.PORT;
+
+app.listen(PORT, () => {
+  console.log(`listening on localhost:${PORT}`);
+});
+```
+
+```tsx
+//Application layer
+//server/server.ts
+import express, { Request, Response } from 'express';
+import cors from 'cors';
+import morgan from 'morgan';
+
+import { connectToDatabase } from '../database';
+
+const app = express();
+
+/* Global middlewares */
+app.use(cors());
+app.use(morgan('dev'));
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+
+app.get('/', async (req: Request, res: Response) => {
+  try {
+    connectToDatabase();
+    res.json({ message: 'hello' });
+  } catch (err) {
+    console.error(err);
+  }
+});
+
+export default app;
+```
+
+```tsx
+//Routes Layer
+//server/routes/router.ts
+import { Router } from 'express';
+
+import {
+  listProducts,
+  getProduct,
+  getProductStyles,
+  getRelatedProducts,
+  createProduct,
+  updateProduct,
+  deleteProduct,
+} from '../controllers';
+
+const router = Router();
+
+router.get('/products/list', listProducts);
+
+router.get('/products/:product_id', getProduct);
+
+router.get('/products/:product_id/styles', getProductStyles);
+
+router.get('/products/:product_id/related', getRelatedProducts);
+
+router.post('/products', createProduct);
+
+router.put('/products/:product_id', updateProduct);
+
+router.delete('/products/:product_id', deleteProduct);
+```
+
+```tsx
+//Controllers Layer
+//server/controller/index.ts
+import { Request, Response } from 'express';
+import {
+  queryProductsList,
+  queryProduct,
+  queryProductStyles,
+  queryRelatedProoducts,
+  queryNewProduct,
+  queryDeleteProduct,
+} from '../models';
+
+//GET All Products
+export const getProductsList = async (req: Request, res: Response) => {
+  const page = Number(req.query.page) || undefined;
+  const count = Number(req.query.count) || undefined;
+
+  try {
+    const productsList = await queryProductsList(page, count);
+
+    res.status(200).send(productsList);
+  } catch (err) {
+    res.status(500).send(err);
+  }
+};
+
+//GET One Product
+export const getOneProduct = async (req: Request, res: Response) => {
+  const { product_id } = req.params;
+
+  try {
+    const product = await queryProduct(parseInt(product_id));
+
+    res.status(200).send(product);
+  } catch (err) {
+    res.status(500).send(err);
+  }
+};
+
+//GET Product Styles
+export const getProductStyles = async (req: Request, res: Response) => {
+  try {
+  } catch (err) {
+    res.status(500).send(err);
+  }
+};
+
+//GET Related Products
+export const getRelatedProducts = async (req: Request, res: Response) => {
+  try {
+  } catch (err) {
+    res.status(500).send(err);
+  }
+};
+
+//POST Create Product
+export const createProduct = async (req: Request, res: Response) => {
+  try {
+  } catch (err) {
+    res.status(500).send(err);
+  }
+};
+
+//PUT Update Product
+export const updateProduct = async (req: Request, res: Response) => {
+  try {
+  } catch (err) {
+    res.status(500).send(err);
+  }
+};
+
+//DELETE Product
+export const deleteProduct = async (req: Request, res: Response) => {
+  try {
+  } catch (err) {
+    res.status(500).send(err);
+  }
+};
+```
+
+```tsx
+//Models Layer
+//server/models/index.ts
+import { Pool } from 'pg';
+
+const pool = new Pool();
+
+export const queryProductsList = async (page = 1, count = 5) => {
+  try {
+    const query = 'SELECT * FROM products ORDER BY id asc LIMIT $1 OFFSET $2;';
+    const values = [count, page * count - count];
+
+    const { rows } = await pool.query(query, values);
+
+    return rows;
+  } catch (err) {
+    console.log('Error executing query', err);
+  }
+};
+
+export const queryProduct = async (id: number) => {
+  try {
+    const query = 'SELECT * FROM products WHERE id=$1';
+    const values = [id];
+
+    const { rows } = await pool.query(query, values);
+
+    return rows;
+  } catch (err) {
+    console.log('Error executing query', err);
+  }
+};
+
+export const queryProductStyles = async () => {
+  try {
+  } catch (err) {
+    console.log('Error executing query', err);
+  }
+};
+
+export const queryRelatedProoducts = async () => {
+  try {
+  } catch (err) {
+    console.log('Error executing query', err);
+  }
+};
+
+export const queryNewProduct = async () => {
+  try {
+  } catch (err) {
+    console.log('Error executing query', err);
+  }
+};
+
+export const queryDeleteProduct = async () => {
+  try {
+  } catch (err) {
+    console.log('Error executing query', err);
+  }
+};
+```
+
+### Results Observed
+
+Once I had loaded all my data and started getting some results from Postman, I realized that I had extra whitespace from the data I was getting from my products queries, and I made changes in my cleaning function. So I decided to empty my database and reload all my data again by running:
+
+```tsx
+DROP SCHEMA public CASCADE;
+CREATE SCHEMA public;
+```
+
+From there I ran my copying and loading command to Postgres and the whitespace was fixed!
+
+Sample return when making a request to the `/products/list` endpoint.
+
+![Screenshot 2023-05-11 at 4 42 04 PM](https://github.com/cesartheroman/Products-API/assets/60380027/e9fdc7be-0f35-485e-a426-eee72c7f77f7)
+
+As we can see the time it took was 250ms and less when using default params ~100ms, still far from our requirements, but this is a good start. 
+
+Designing and building the API routes has been much more straightforward than trying to complete the ETL process has been for sure. The last thing I did today was almost finish the `queryProduct` function. I also made a change from using `Client()` to using `Pool()` given the suggestion of the docs that we should do this if we would be doing multiple queries. 
+
+# 5/12 Day 8 **Overview**
+
+## **Log**
+
+### 9:30am- After stubbing out all of my API routes, controllers, and model functions, it’s time to finish them all up. However, I also plan on following a TDD approach for each function as well.
+
+### Challenge/Motivation
+
+- [ ]  Define the routes expected by the API
+    - Reference the [[API Documentation](http://mks.io/greenfield-api)](http://mks.io/greenfield-api)
+    - Think of basic CRUD routes: Create, Read, Update, Delete
+    - [x]  `GET products/:product_id`-- get specified product
+        
+        Parameters:
+        
+        | Parameter | Type | Description |
+        | --- | --- | --- |
+        | product_id | integer | Required ID of the Product requested |
+        
+        Response: `Status: 200 OK`
+        
+        ```json
+        {
+        	"id": 11,
+        	"name": "Air Minis 250",
+        	"slogan": "Full court support",
+        	"description": "This optimized air cushion pocket reduces impact but keeps a perfect balance underfoot.",
+        	"category": "Basketball Shoes",
+        	"default_price": "0",
+        	"features": [
+          	{
+        			"feature": "Sole",
+        			"value": "Rubber"
+        		},
+          	{
+        			"feature": "Material",
+        			"value": "FullControlSkin"
+        		},
+          	// ...
+        	],
+        }
+        ```
+        
+    - [x]  `GET products/:product_id/styles`-- return all styles for given product
+        
+        Parameters:
+        
+        | Parameter | Type | Description |
+        | --- | --- | --- |
+        | product_id | integer | Required ID of the Product requested |
+        
+        Response: `Status: 200 OK`
+        
+        ```json
+        {
+        	"product_id": "1",
+        	"results": [
+          	{
+        			"style_id": 1,
+        			"name": "Forest Green & Black",
+        			"original_price": "140",
+        			"sale_price": "0",
+        			"default?": 1,
+        			"photos": [
+          			{
+        					"thumbnail_url": "urlplaceholder/style_1_photo_number_thumbnail.jpg",
+        					"url": "urlplaceholder/style_1_photo_number.jpg"
+        				},
+          			{
+        					"thumbnail_url": "urlplaceholder/style_1_photo_number_thumbnail.jpg",
+        					"url": "urlplaceholder/style_1_photo_number.jpg"
+        				}
+          			// ...
+        			],
+        		"skus": {
+        			"XS": 8,
+        			"S": 16,
+        			"M": 17,
+        			"L": 10,
+        			"XL": 15
+        		}
+        	},
+          {
+        		"style_id": 2,
+        		"name": "Desert Brown & Tan",
+        		"original_price": "140",
+        		"sale_price": "0",
+        		"default?": 0,
+        		"photos": [
+          			{
+        					"thumbnail_url": "urlplaceholder/style_2_photo_number_thumbnail.jpg",
+        					"url": "urlplaceholder/style_2_photo_number.jpg"
+                }
+              // ...
+        			],
+        		"skus": {
+        			"S": 16,
+        			"XS": 8,
+        			"M": 17,
+        			"L": 10,
+        			"XL": 15,
+        			"XXL": 6
+        			}
+        	},
+          // ...
+        }
+        ```
+        
+    - [ ]  `GET products/:product_id/related`-- return id’s of products related to given product
+        
+        Parameters:
+        
+        | Parameter | Type | Description |
+        | --- | --- | --- |
+        | product_id | integer | Required ID of the Product requested |
+        
+        Response: `Status: 200 OK`
+        
+        ```json
+        [
+          2,
+          3,
+          8,
+          7
+        ],
+        ```
+        
+    - [ ]  `POST products`--create new product
+        
+        Parameters:
+        
+        | Parameter | Type | Description |
+        | --- | --- | --- |
+        | product_id | integer | Required ID of the Product requested |
+        
+        Response: `Status: 201 Created`
+        
+    - [ ]  `PUT products/:product_id`-- update or replace a product given the ID
+        
+        Parameters
+        
+        | Parameter | Type | Description |
+        | --- | --- | --- |
+        | product_id | integer | Required ID of the Product requested |
+        
+        Response
+        
+        `Status: 200 OK`
+        
+    - [ ]  `DELETE products/:product_id`-- delete product with a given ID
+        
+        Parameters:
+        
+        | Parameter | Type | Description |
+        | --- | --- | --- |
+        | product_id | integer | Required ID of the Product requested |
+        
+        Response: `Status: 200 OK`
+        
+- [ ]  Integrate server and databases
+    - [ ]  Define database queries
+    - [ ]  Implement needed server logic
+- [ ]  Write unit tests and integration tests to cover working service.
+    - [ ]  Write unit tests to confirm your server side logic.
+    - [ ]  Create integration tests to identify connection issues.
+    - [ ]  *Consider using SuperTest*
+- [ ]  Integrate front end with API (Maybe)
+    - [ ]  Confirm that your new API successfully replaces all functionality of the legacy system.
+
+### Action Taken
+
+So once I had successfully created two model functions to query my database, I decided to take a stab at testing some of those queries using Jest, however, when it comes to testing databases, it seems a lot of people suggest mocking the database to test or using some test database, and from the looks of it my time priority my be better spent on doing other tests, maybe more focused on routes or continuing my queries and asking for Hugh’s help as I go along. For now I will continue on the development of my API. 
+
+Another thing I needed to tackle was learning a bit of SQL to successfully do some joins in order to return the expected shape of my data. For example, my `products` table had everything need to return when queried by a product_id, except for the features array that needed to also be included. So I needed to perform a join to get all of the relevant data which ended up looking like this:
+
+```tsx
+//Read One Product
+export const readProductById = async (
+  id: number
+): Promise<Product[] | null> => {
+  try {
+    const client = await pool.connect();
+    const query =
+      'SELECT products.*, features.feature, features.value FROM products INNER JOIN features ON products.id=$1 AND features.product_id=products.id';
+    const values = [id];
+
+    const { rows }: { rows: Product[] } = await pool.query(query, values);
+
+    console.log('rows:', rows);
+
+    client.release();
+    return rows;
+  } catch (err) {
+    console.log('Error executing query', err);
+    return null;
+  }
+};
+```
+
+However, this ended up returning my three product objects each with it’s own features, value key pair, where as I need it as one object with an array of features. So in order to do this business logic fix, I believe I need to it at the controller layer.
+
+### Results Observed
+
+WOW! So after changing my code from just connecting using `pool.query()` to instead manually grabbing a client by using `await pool.connect()` and then `pool.query()` follow by releasing the client: `client.release()`my queries have 10x reduced in time as you can see below. The average query time is now 25ms vs 250ms and up before. Really cool!
+
+![Screenshot 2023-05-12 at 9 23 14 AM](https://github.com/cesartheroman/Products-API/assets/60380027/9f9d37b4-83d7-4fd1-8c6b-2f0379ad5c30)
+
+`products/:product_id` using random client: 145ms
+
+![Screenshot 2023-05-12 at 9 28 43 AM](https://github.com/cesartheroman/Products-API/assets/60380027/28457aff-86bb-4550-8a58-ec303842b67a)
+
+`products/:product_id` using manual grabbing and releasing of client in pool: 78ms
+
+![Screenshot 2023-05-12 at 9 30 32 AM](https://github.com/cesartheroman/Products-API/assets/60380027/3d6d74db-94ba-4af4-9d02-5f67bb4fc664)
+
+
+A little background as to why I made the change from using `pg.Client()` to `pg.Pool()` from the docs: [https://node-postgres.com/apis/pool](https://node-postgres.com/apis/pool)
+
+<aside>
+💡 Do **not** use `pool.query` if you are using a transaction.
+
+The pool will dispatch every query passed to pool.query on the first available idle client. Transactions within PostgreSQL are scoped to a single client and so dispatching individual queries within a single transaction across multiple, random clients will cause big problems in your app and not work. For more info please read [[transactions](https://node-postgres.com/features/transactions)](https://node-postgres.com/features/transactions) .
+
+`pool.connect(callback: (err?: Error, client?: pg.Client, release?: releaseCallback) => void) => void`
+
+Acquires a client from the pool.
+
+- If there are idle clients in the pool one will be returned to the callback on `process.nextTick`.
+- If the pool is not full but all current clients are checked out a new client will be created & returned to this callback.
+- If the pool is 'full' and all clients are currently checked out will wait in a FIFO queue until a client becomes available by it being released back to the pool.
+</aside>
+
+<aside>
+💡 Client instances returned from `pool.connect` will have a `release` method which will release them from the pool.
+
+The `release` method on an acquired client returns it back to the pool. If you pass a truthy value in the `err` position to the callback, instead of releasing the client to the pool, the pool will be instructed to disconnect and destroy this client, leaving a space within itself for a new client.
+
+You **must** release a client when you are finished with it.
+
+If you forget to release the client then your application will quickly exhaust available, idle clients in the pool and all further calls to `pool.connect` will timeout with an error or hang indefinitely if you have `connectionTimeoutMillis` configured to 0.
+
+</aside>
+
+Making a request to `/products/1/styles` takes almost 4MINUTES!
+
+![Screenshot 2023-05-12 at 1 58 17 PM](https://github.com/cesartheroman/Products-API/assets/60380027/42b4747b-ed46-49de-be0e-d544475585ea)
+
+# 5/16 Day 9 **Overview**
+
+## **Log**
+
+### 9:30am- Next up will be in creating the rest of the routes and implementing the SQL queries.
+
+### Challenge/Motivation
+
+- [x]  `GET products/:product_id/related`-- return id’s of products related to given product
+    
+    Parameters:
+    
+    | Parameter | Type | Description |
+    | --- | --- | --- |
+    | product_id | integer | Required ID of the Product requested |
+    
+    Response: `Status: 200 OK`
+    
+    ```json
+    [
+      2,
+      3,
+      8,
+      7
+    ],
+    ```
+    
+- [ ]  `POST products`--create new product
+    
+    Parameters:
+    
+    | Parameter | Type | Description |
+    | --- | --- | --- |
+    | name | string | Required ID of the Product requested |
+    | slogan | string | Product Slogan |
+    | description | string | Product Description |
+    | category | string | Product Category |
+    | default_price | number | Product Default Price |
+    | features | Features[] | Product Features (feature, value) |
+    
+    Response: `Status: 201 Created`
+    
+- [ ]  `PUT products/:product_id`-- update or replace a product given the ID
+    
+    Parameters
+    
+    | Parameter | Type | Description |
+    | --- | --- | --- |
+    | product_id | integer | Required ID of the Product requested |
+    
+    Response
+    
+    `Status: 200 OK`
+    
+- [ ]  `DELETE products/:product_id`-- delete product with a given ID
+    
+    Parameters:
+    
+    | Parameter | Type | Description |
+    | --- | --- | --- |
+    | product_id | integer | Required ID of the Product requested |
+    
+    Response: `Status: 200 OK`
+    
+- [ ]  Integrate server and databases
+    - [ ]  Define database queries
+    - [ ]  Implement needed server logic
+- [ ]  Optimize queries to read all under 50ms as baseline
+- [ ]  Write unit tests and integration tests to cover working service.
+    - [ ]  Write unit tests to confirm your server side logic.
+    - [ ]  Create integration tests to identify connection issues.
+    - [ ]  *Consider using SuperTest*
+- [ ]  Integrate front end with API (Maybe)
+    - [ ]  Confirm that your new API successfully replaces all functionality of the legacy system.
+
+### Actions Taken
+
+Having completed the first couple of queries and refactoring my instantiating of my client and releasing it according to the docs. I successfully was able to create a query for creating a new product and the related features in test tables. Next up will be making sure I can delete products as well. Once that’s done I’ll test it out using my real tables. 
+
+### Results Observed
+
+For the `GET /products/:product_id/related` I got ~90ms for the request
+
+![Screenshot 2023-05-16 at 10 12 31 AM](https://github.com/cesartheroman/Products-API/assets/60380027/1fe37750-3592-4dbe-afdd-61a0427ac0df)
+
+# 5/17 Day 10 **Overview**
+
+## **Log**
+
+### 9:30am-
+
+### Challenge/Motivation
+
+- [x]  `POST products`--create new product
+    
+    Parameters:
+    
+    | Parameter | Type | Description |
+    | --- | --- | --- |
+    | name | string | Required ID of the Product requested |
+    | slogan | string | Product Slogan |
+    | description | string | Product Description |
+    | category | string | Product Category |
+    | default_price | number | Product Default Price |
+    | features | Features[] | Product Features (feature, value) |
+    
+    Response: `Status: 201 Created`
+    
+- [ ]  `PUT products/:product_id`-- update or replace a product given the ID
+    
+    Parameters
+    
+    | Parameter | Type | Description |
+    | --- | --- | --- |
+    | product_id | integer | Required ID of the Product requested |
+    
+    Response
+    
+    `Status: 200 OK`
+    
+- [x]  `DELETE products/:product_id`-- delete product with a given ID
+    
+    Parameters:
+    
+    | Parameter | Type | Description |
+    | --- | --- | --- |
+    | product_id | integer | Required ID of the Product requested |
+    
+    Response: `Status: 200 OK`
+    
+- [ ]  Integrate server and databases
+    - [ ]  Define database queries
+    - [ ]  Implement needed server logic
+- [ ]  Optimize queries to read all under 50ms as baseline
+- [ ]  Write unit tests and integration tests to cover working service.
+    - [ ]  Write unit tests to confirm your server side logic.
+    - [ ]  Create integration tests to identify connection issues.
+    - [ ]  *Consider using SuperTest*
+- [ ]  Integrate front end with API (Maybe)
+    - [ ]  Confirm that your new API successfully replaces all functionality of the legacy system.
+
+### Actions Taken
+
+Was able to finish my delete function and create. Left is the update function
+
+### Results Observed
+
+`POST /products` ~145ms query
+
+![Screenshot 2023-05-17 at 2 46 19 PM](https://github.com/cesartheroman/Products-API/assets/60380027/1313a909-a1ca-409a-ad1d-e806530d996f)
+
+`DELETE /products/:product_id` ~2.76s
+
+![Screenshot 2023-05-17 at 2 46 38 PM](https://github.com/cesartheroman/Products-API/assets/60380027/256b8710-e6e4-483b-9ac7-568fe149f829)
