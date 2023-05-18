@@ -1,8 +1,5 @@
-# 4/24 Day 1 **Overview**
-
-Today was the first day of the project. I spent the morning reviewing expectations and diving into my work...
-
 ## **Log**
+Today was the first day of the project. I spent the morning reviewing expectations and diving into my work...
 
 ### 11:00am - Designed Schema/looked at CSVs
 
